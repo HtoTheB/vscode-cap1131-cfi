@@ -44,7 +44,7 @@ function activate(context) {
           vscode,
           builder,
           document,
-          analyzeCfi(document.getText()).functionBlockOutputAccesses
+          getCachedAnalysis(document).functionBlockOutputAccesses
         );
         return builder.build();
       }
@@ -54,6 +54,7 @@ function activate(context) {
   const latestRuns = new Map();
   const savedLineEndingIssues = new Map();
   const decorationsByUri = new Map();
+  const analysisCache = new Map();
   const errorColor = new vscode.ThemeColor('editorError.foreground');
   const warningColor = new vscode.ThemeColor('editorWarning.foreground');
   const mutedColor = new vscode.ThemeColor('editorHint.foreground');
@@ -128,6 +129,17 @@ function activate(context) {
     }
   }
 
+  // Diagnostics and semantic tokens both need the same analysis; run it once
+  // per document version and share the result between the two providers.
+  function getCachedAnalysis(document) {
+    const key = document.uri.toString();
+    const cached = analysisCache.get(key);
+    if (cached && cached.version === document.version) return cached.analysis;
+    const analysis = analyzeCfi(document.getText());
+    analysisCache.set(key, { version: document.version, analysis });
+    return analysis;
+  }
+
   async function readSavedLineEndings(document, key) {
     try {
       const raw = await vscode.workspace.fs.readFile(document.uri);
@@ -145,8 +157,7 @@ function activate(context) {
     const key = document.uri.toString();
     const run = (latestRuns.get(key) || 0) + 1;
     latestRuns.set(key, run);
-    const text = document.getText();
-    const analysis = analyzeCfi(text);
+    const analysis = getCachedAnalysis(document);
     let lineEndingIssues;
 
     if (!document.isDirty) {
@@ -295,6 +306,7 @@ function activate(context) {
       diagnosticCollection.delete(document.uri);
       decorationsByUri.delete(key);
       savedLineEndingIssues.delete(key);
+      analysisCache.delete(key);
       latestRuns.delete(key);
       applyVisibleDecorations();
     }),
