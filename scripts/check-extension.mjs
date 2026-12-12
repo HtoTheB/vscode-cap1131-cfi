@@ -400,6 +400,12 @@ assert.deepEqual(inspectRawLineEndings(Buffer.from('A\r\nB\nC\r', 'ascii')), [
   { line: 2, kind: 'cr-only' }
 ]);
 
+// Null bytes short-circuit the analysis so binary content yields no issues.
+assert.ok(
+  Object.values(analyzeCfi('FUNCTION_BLOCK B\0undeclared := TRUE;\r\n\t  mixed := TRUE;'))
+    .every((value) => value.length === 0)
+);
+
 const variableSectionSource = `FUNCTION_BLOCK VariableSections
 VAR_OUTPUT
     outputValue: BOOL;
