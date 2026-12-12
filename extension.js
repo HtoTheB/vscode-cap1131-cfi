@@ -12,8 +12,7 @@ function isCfiDocument(document) {
   return document.languageId === 'cap1131-cfi' || /\.cfi$/i.test(document.uri.path);
 }
 
-function makeRange(document, start, end) {
-  const textLength = document.getText().length;
+function makeRange(document, start, end, textLength) {
   const safeStart = Math.max(0, Math.min(start, textLength));
   const safeEnd = Math.max(safeStart, Math.min(end, textLength));
   return new vscode.Range(document.positionAt(safeStart), document.positionAt(safeEnd));
@@ -44,7 +43,7 @@ function activate(context) {
           vscode,
           builder,
           document,
-          getCachedAnalysis(document).functionBlockOutputAccesses
+          getCachedAnalysis(document).analysis.functionBlockOutputAccesses
         );
         return builder.build();
       }
@@ -134,10 +133,15 @@ function activate(context) {
   function getCachedAnalysis(document) {
     const key = document.uri.toString();
     const cached = analysisCache.get(key);
-    if (cached && cached.version === document.version) return cached.analysis;
-    const analysis = analyzeCfi(document.getText());
-    analysisCache.set(key, { version: document.version, analysis });
-    return analysis;
+    if (cached && cached.version === document.version) return cached;
+    const text = document.getText();
+    const entry = {
+      version: document.version,
+      textLength: text.length,
+      analysis: analyzeCfi(text)
+    };
+    analysisCache.set(key, entry);
+    return entry;
   }
 
   async function readSavedLineEndings(document, key) {
@@ -157,7 +161,9 @@ function activate(context) {
     const key = document.uri.toString();
     const run = (latestRuns.get(key) || 0) + 1;
     latestRuns.set(key, run);
-    const analysis = getCachedAnalysis(document);
+    const cached = getCachedAnalysis(document);
+    const analysis = cached.analysis;
+    const textLength = cached.textLength;
     let lineEndingIssues;
 
     if (!document.isDirty) {
@@ -192,7 +198,7 @@ function activate(context) {
     const lineEndingDecorations = [];
 
     for (const issue of analysis.undeclared) {
-      const range = makeRange(document, issue.start, issue.end);
+      const range = makeRange(document, issue.start, issue.end, textLength);
       diagnostics.push(makeDiagnostic(
         range,
         `Variable '${issue.name}' is not declared in this POU's VAR header.`,
@@ -203,7 +209,7 @@ function activate(context) {
     }
 
     for (const issue of analysis.indentation) {
-      const range = makeRange(document, issue.start, issue.end);
+      const range = makeRange(document, issue.start, issue.end, textLength);
       diagnostics.push(makeDiagnostic(
         range,
         'Leading indentation mixes tabs and spaces.',
@@ -214,7 +220,7 @@ function activate(context) {
     }
 
     for (const issue of analysis.disabledNetworks) {
-      const range = makeRange(document, issue.start, issue.end);
+      const range = makeRange(document, issue.start, issue.end, textLength);
       disabledNetworkDecorations.push({
         range,
         hoverMessage: 'Disabled FBD network (NETWORK_DISABLED:=TRUE).'
@@ -222,38 +228,38 @@ function activate(context) {
     }
 
     for (const issue of analysis.connectorMarkers) {
-      connectorMarkerDecorations.push({ range: makeRange(document, issue.start, issue.end) });
+      connectorMarkerDecorations.push({ range: makeRange(document, issue.start, issue.end, textLength) });
     }
 
     for (const issue of analysis.variableSectionLabels) {
       variableSectionDecorations.push({
-        range: makeRange(document, issue.start, issue.end),
+        range: makeRange(document, issue.start, issue.end, textLength),
         renderOptions: { after: { contentText: `_${issue.label}` } }
       });
     }
 
     for (const issue of analysis.fbdCoordinates) {
-      fbdCoordinateDecorations.push({ range: makeRange(document, issue.start, issue.end) });
+      fbdCoordinateDecorations.push({ range: makeRange(document, issue.start, issue.end, textLength) });
     }
 
     for (const issue of analysis.fbdRecordBoundaries) {
-      fbdRecordBoundaryDecorations.push({ range: makeRange(document, issue.start, issue.end) });
+      fbdRecordBoundaryDecorations.push({ range: makeRange(document, issue.start, issue.end, textLength) });
     }
 
     for (const issue of analysis.structuralTags) {
-      structuralTagDecorations.push({ range: makeRange(document, issue.start, issue.end) });
+      structuralTagDecorations.push({ range: makeRange(document, issue.start, issue.end, textLength) });
     }
 
     for (const issue of analysis.networkBodyTags) {
-      networkBodyDecorations.push({ range: makeRange(document, issue.start, issue.end) });
+      networkBodyDecorations.push({ range: makeRange(document, issue.start, issue.end, textLength) });
     }
 
     for (const issue of analysis.variableSectionTags) {
-      variableSectionTagDecorations.push({ range: makeRange(document, issue.start, issue.end) });
+      variableSectionTagDecorations.push({ range: makeRange(document, issue.start, issue.end, textLength) });
     }
 
     for (const issue of analysis.networkHeights) {
-      networkHeightDecorations.push({ range: makeRange(document, issue.start, issue.end) });
+      networkHeightDecorations.push({ range: makeRange(document, issue.start, issue.end, textLength) });
     }
 
     for (const issue of lineEndingIssues) {
