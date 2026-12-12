@@ -111,14 +111,14 @@ function collectDeclaredNames(maskedText, bodyStart, pouMatch) {
   return declaredNames;
 }
 
+// Expects masked body text (see maskCommentsAndStrings); offsets map 1:1 onto the input.
 function findFunctionBlockOutputAccesses(bodyText, bodyOffset, declaredNames, pouName = '') {
-  const masked = maskCommentsAndStrings(bodyText);
   const calledInstances = new Set();
   const callPattern = /\b([A-Za-z_][A-Za-z0-9_]*)[\t ]*\(/g;
   const normalizedPouName = pouName.toLowerCase();
   let callMatch;
 
-  while ((callMatch = callPattern.exec(masked)) !== null) {
+  while ((callMatch = callPattern.exec(bodyText)) !== null) {
     const instanceName = callMatch[1];
     const normalizedName = instanceName.toLowerCase();
     if (declaredNames.has(normalizedName) && normalizedName !== normalizedPouName) {
@@ -132,7 +132,7 @@ function findFunctionBlockOutputAccesses(bodyText, bodyOffset, declaredNames, po
     const memberPattern = new RegExp(`\\b${escapedName}[\\t ]*\\.[\\t ]*([A-Za-z_][A-Za-z0-9_]*)\\b`, 'gi');
     let memberMatch;
 
-    while ((memberMatch = memberPattern.exec(masked)) !== null) {
+    while ((memberMatch = memberPattern.exec(bodyText)) !== null) {
       const instanceOffset = memberMatch.index;
       accesses.push({
         start: bodyOffset + instanceOffset,
@@ -145,16 +145,16 @@ function findFunctionBlockOutputAccesses(bodyText, bodyOffset, declaredNames, po
   return accesses.sort((left, right) => left.start - right.start);
 }
 
-function findVariableSectionLabels(text) {
-  const masked = maskCommentsAndStrings(text);
+// Expects masked text (see maskCommentsAndStrings); offsets map 1:1 onto the input.
+function findVariableSectionLabels(maskedText) {
   const variableSectionPattern = new RegExp(VARIABLE_SECTION.source, VARIABLE_SECTION.flags);
   const endVariablePattern = new RegExp(END_VARIABLE_SECTION.source, END_VARIABLE_SECTION.flags);
   const labels = [];
   let sectionMatch;
 
-  while ((sectionMatch = variableSectionPattern.exec(masked)) !== null) {
+  while ((sectionMatch = variableSectionPattern.exec(maskedText)) !== null) {
     endVariablePattern.lastIndex = variableSectionPattern.lastIndex;
-    const endMatch = endVariablePattern.exec(masked);
+    const endMatch = endVariablePattern.exec(maskedText);
     if (!endMatch) break;
 
     const normalized = sectionMatch[1].trim().replace(/[\t ]+/g, '_').toUpperCase();
@@ -168,8 +168,8 @@ function findVariableSectionLabels(text) {
   return labels;
 }
 
-function findVariableSectionTagRanges(text) {
-  const masked = maskCommentsAndStrings(text);
+// Expects masked text (see maskCommentsAndStrings); offsets map 1:1 onto the input.
+function findVariableSectionTagRanges(maskedText) {
   const headerPattern = new RegExp(VARIABLE_SECTION.source, VARIABLE_SECTION.flags);
   const constantLinePattern = /^[\t ]*(CONSTANT)[\t ]*;?[\t ]*$/gim;
   const endPattern = new RegExp(END_VARIABLE_SECTION.source, END_VARIABLE_SECTION.flags);
@@ -177,7 +177,7 @@ function findVariableSectionTagRanges(text) {
   const markerPattern = /\b(?:VAR(?:_(?:INPUT|OUTPUT|IN_OUT|EXTERNAL|TEMP|CONSTANT|GLOBAL))?|CONSTANT|RETAIN|NON_RETAIN)\b/gi;
   let headerMatch;
 
-  while ((headerMatch = headerPattern.exec(masked)) !== null) {
+  while ((headerMatch = headerPattern.exec(maskedText)) !== null) {
     const header = headerMatch[1];
     const headerStart = headerMatch.index + headerMatch[0].indexOf(header);
     let markerMatch;
@@ -191,13 +191,13 @@ function findVariableSectionTagRanges(text) {
   }
 
   let constantMatch;
-  while ((constantMatch = constantLinePattern.exec(masked)) !== null) {
+  while ((constantMatch = constantLinePattern.exec(maskedText)) !== null) {
     const start = constantMatch.index + constantMatch[0].indexOf(constantMatch[1]);
     tags.push({ start, end: start + constantMatch[1].length, kind: 'variable-section-tag' });
   }
 
   let endMatch;
-  while ((endMatch = endPattern.exec(masked)) !== null) {
+  while ((endMatch = endPattern.exec(maskedText)) !== null) {
     const start = endMatch.index + endMatch[0].indexOf('END_VAR');
     tags.push({ start, end: start + 'END_VAR'.length, kind: 'variable-section-tag' });
   }
@@ -205,21 +205,21 @@ function findVariableSectionTagRanges(text) {
   return tags.sort((left, right) => left.start - right.start);
 }
 
-function findFbdCoordinateRanges(text) {
-  const masked = maskCommentsAndStrings(text);
+// Expects masked text (see maskCommentsAndStrings); offsets map 1:1 onto the input.
+function findFbdCoordinateRanges(maskedText) {
   const recordPattern = /\bB\s*\(\s*B_(?:FB|VARIN|VAROUT|F|COMMENT)\b/gi;
   const coordinates = [];
   let recordMatch;
 
-  while ((recordMatch = recordPattern.exec(masked)) !== null) {
-    const open = masked.indexOf('(', recordMatch.index);
+  while ((recordMatch = recordPattern.exec(maskedText)) !== null) {
+    const open = maskedText.indexOf('(', recordMatch.index);
     if (open < 0) continue;
 
     let depth = 1;
     let close = -1;
-    for (let index = open + 1; index < masked.length; index += 1) {
-      if (masked[index] === '(') depth += 1;
-      else if (masked[index] === ')') {
+    for (let index = open + 1; index < maskedText.length; index += 1) {
+      if (maskedText[index] === '(') depth += 1;
+      else if (maskedText[index] === ')') {
         depth -= 1;
         if (depth === 0) {
           close = index;
@@ -233,7 +233,7 @@ function findFbdCoordinateRanges(text) {
     let fieldStart = open + 1;
     let fieldDepth = 0;
     for (let index = fieldStart; index <= close; index += 1) {
-      const character = masked[index];
+      const character = maskedText[index];
       if (character === '(') fieldDepth += 1;
       else if (character === ')') fieldDepth -= 1;
       if ((character === ',' && fieldDepth === 0) || index === close) {
@@ -250,7 +250,7 @@ function findFbdCoordinateRanges(text) {
         coordinateFields.push(null);
         continue;
       }
-      const raw = masked.slice(field.start, field.end);
+      const raw = maskedText.slice(field.start, field.end);
       const leadingWhitespace = /^\s*/.exec(raw)[0].length;
       const value = raw.trim();
       if (!/^[+-]?\d+(?:\.\d+)?$/.test(value)) {
@@ -264,8 +264,8 @@ function findFbdCoordinateRanges(text) {
     if (coordinateFields.every(Boolean)) {
       let coordinateEnd = coordinateFields[coordinateFields.length - 1].end;
       const trailingFields = fields.slice(7);
-      if (trailingFields.length > 0 && trailingFields.every((field) => masked.slice(field.start, field.end).trim() === '')) {
-        const trailingBoilerplate = masked.slice(coordinateEnd, close);
+      if (trailingFields.length > 0 && trailingFields.every((field) => maskedText.slice(field.start, field.end).trim() === '')) {
+        const trailingBoilerplate = maskedText.slice(coordinateEnd, close);
         if (/^[\t ,]*$/.test(trailingBoilerplate)) coordinateEnd = close;
       }
       coordinates.push({
@@ -285,21 +285,21 @@ function findFbdCoordinateRanges(text) {
   return coordinates;
 }
 
-function findFbdRecordBoundaryRanges(text) {
-  const masked = maskCommentsAndStrings(text);
+// Expects masked text (see maskCommentsAndStrings); offsets map 1:1 onto the input.
+function findFbdRecordBoundaryRanges(maskedText) {
   const recordPattern = /\bB\s*\(\s*B_(?:FB|VARIN|VAROUT|F|COMMENT)\b/gi;
   const boundaries = [];
   let recordMatch;
 
-  while ((recordMatch = recordPattern.exec(masked)) !== null) {
-    const open = masked.indexOf('(', recordMatch.index);
+  while ((recordMatch = recordPattern.exec(maskedText)) !== null) {
+    const open = maskedText.indexOf('(', recordMatch.index);
     if (open < 0) continue;
     let depth = 1;
     let close = -1;
 
-    for (let index = open + 1; index < masked.length; index += 1) {
-      if (masked[index] === '(') depth += 1;
-      else if (masked[index] === ')') {
+    for (let index = open + 1; index < maskedText.length; index += 1) {
+      if (maskedText[index] === '(') depth += 1;
+      else if (maskedText[index] === ')') {
         depth -= 1;
         if (depth === 0) {
           close = index;
@@ -322,8 +322,8 @@ function findFbdRecordBoundaryRanges(text) {
 
     let suffixEnd = close + 1;
     let semicolonIndex = suffixEnd;
-    while (semicolonIndex < masked.length && /[\t ]/.test(masked[semicolonIndex])) semicolonIndex += 1;
-    if (masked[semicolonIndex] === ';') suffixEnd = semicolonIndex + 1;
+    while (semicolonIndex < maskedText.length && /[\t ]/.test(maskedText[semicolonIndex])) semicolonIndex += 1;
+    if (maskedText[semicolonIndex] === ';') suffixEnd = semicolonIndex + 1;
     boundaries.push({ start: close, end: suffixEnd, kind: 'fbd-record-suffix' });
     recordPattern.lastIndex = close + 1;
   }
@@ -331,13 +331,13 @@ function findFbdRecordBoundaryRanges(text) {
   return boundaries;
 }
 
-function findStructuralTagRanges(text) {
-  const masked = maskCommentsAndStrings(text);
+// Expects masked text (see maskCommentsAndStrings); offsets map 1:1 onto the input.
+function findStructuralTagRanges(maskedText) {
   const tagPattern = /\b(?:(?:BEGIN|END)_(?:ATTRIBUTES|OBJECT|PROPERTIES|DECLARATION|PLC_CONFIG|CONFIGURATION|RESOURCE|NET_WORK|FBD_BODY|ST_BODY|STRUCT|VAR|FUNCTION_BLOCK|FUNCTION|PROGRAM|TYPE)|NET_WORK|FBD_BODY|ST_BODY)\b/gi;
   const tags = [];
   let match;
 
-  while ((match = tagPattern.exec(masked)) !== null) {
+  while ((match = tagPattern.exec(maskedText)) !== null) {
     if (/^END_VAR$/i.test(match[0])) continue;
     tags.push({ start: match.index, end: match.index + match[0].length, kind: 'structural-tag' });
   }
@@ -345,26 +345,26 @@ function findStructuralTagRanges(text) {
   return tags;
 }
 
-function findNetworkBodyTagRanges(text) {
-  const masked = maskCommentsAndStrings(text);
+// Expects masked text (see maskCommentsAndStrings); offsets map 1:1 onto the input.
+function findNetworkBodyTagRanges(maskedText) {
   const tagPattern = /\b(?:NETWORK_BODY|END_NETWORK_BODY)\b/gi;
   const tags = [];
   let match;
 
-  while ((match = tagPattern.exec(masked)) !== null) {
+  while ((match = tagPattern.exec(maskedText)) !== null) {
     tags.push({ start: match.index, end: match.index + match[0].length, kind: 'network-body-tag' });
   }
 
   return tags;
 }
 
-function findNetworkHeightRanges(text) {
-  const masked = maskCommentsAndStrings(text);
+// Expects masked text (see maskCommentsAndStrings); offsets map 1:1 onto the input.
+function findNetworkHeightRanges(maskedText) {
   const heightPattern = /\bNETWORK_HEIGHT\s*:=\s*[+-]?\d+\s*;?/gi;
   const ranges = [];
   let match;
 
-  while ((match = heightPattern.exec(masked)) !== null) {
+  while ((match = heightPattern.exec(maskedText)) !== null) {
     ranges.push({ start: match.index, end: match.index + match[0].length, kind: 'network-height' });
   }
 
@@ -504,13 +504,13 @@ function findMixedIndentation(text) {
   return issues;
 }
 
-function findDisabledNetworkRanges(text) {
-  const masked = maskCommentsAndStrings(text);
+// Expects masked text (see maskCommentsAndStrings); offsets map 1:1 onto the input.
+function findDisabledNetworkRanges(maskedText) {
   const networkPattern = /\bNET_WORK\b[\s\S]*?\bEND_NET_WORK\b/gi;
   const disabledRanges = [];
   let match;
 
-  while ((match = networkPattern.exec(masked)) !== null) {
+  while ((match = networkPattern.exec(maskedText)) !== null) {
     if (/\bNETWORK_DISABLED\s*:=\s*TRUE\b/i.test(match[0])) {
       disabledRanges.push({ start: match.index, end: match.index + match[0].length, kind: 'disabled-network' });
     }
@@ -519,13 +519,13 @@ function findDisabledNetworkRanges(text) {
   return disabledRanges;
 }
 
-function findConnectorMarkerRanges(text) {
-  const masked = maskCommentsAndStrings(text);
+// Expects masked text (see maskCommentsAndStrings); offsets map 1:1 onto the input.
+function findConnectorMarkerRanges(maskedText) {
   const markerPattern = /\?[A-Z]/g;
   const markers = [];
   let match;
 
-  while ((match = markerPattern.exec(masked)) !== null) {
+  while ((match = markerPattern.exec(maskedText)) !== null) {
     markers.push({ start: match.index, end: match.index + match[0].length, kind: 'connector-marker' });
   }
 
@@ -600,17 +600,18 @@ function analyzeCfi(text) {
 
   return {
     undeclared,
+    // Indentation is checked on the raw text: a comment-only line is still a line with indentation.
     indentation: findMixedIndentation(text),
     disabledNetworks: findDisabledNetworkRanges(masked),
-    connectorMarkers: findConnectorMarkerRanges(text),
-    variableSectionLabels: findVariableSectionLabels(text),
-    variableSectionTags: findVariableSectionTagRanges(text),
+    connectorMarkers: findConnectorMarkerRanges(masked),
+    variableSectionLabels: findVariableSectionLabels(masked),
+    variableSectionTags: findVariableSectionTagRanges(masked),
     functionBlockOutputAccesses,
-    fbdCoordinates: findFbdCoordinateRanges(text),
-    fbdRecordBoundaries: findFbdRecordBoundaryRanges(text),
-    structuralTags: findStructuralTagRanges(text),
-    networkBodyTags: findNetworkBodyTagRanges(text),
-    networkHeights: findNetworkHeightRanges(text),
+    fbdCoordinates: findFbdCoordinateRanges(masked),
+    fbdRecordBoundaries: findFbdRecordBoundaryRanges(masked),
+    structuralTags: findStructuralTagRanges(masked),
+    networkBodyTags: findNetworkBodyTagRanges(masked),
+    networkHeights: findNetworkHeightRanges(masked),
     declarations: [...declared]
   };
 }

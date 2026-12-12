@@ -20,7 +20,8 @@ const {
   findFbdRecordBoundaryRanges,
   findStructuralTagRanges,
   findNetworkBodyTagRanges,
-  findNetworkHeightRanges
+  findNetworkHeightRanges,
+  maskCommentsAndStrings
 } = analyzer;
 const {
   FUNCTION_SEMANTIC_TOKEN_TYPE,
@@ -289,40 +290,40 @@ NET_WORK
         B(B_VARIN,,activeSignal,1,1,2,2,);
     END_NETWORK_BODY
 END_NET_WORK`;
-const disabledRanges = findDisabledNetworkRanges(disabledRangeSource);
+const disabledRanges = findDisabledNetworkRanges(maskCommentsAndStrings(disabledRangeSource));
 assert.equal(disabledRanges.length, 1);
 assert.equal(disabledRangeSource.slice(disabledRanges[0].start, disabledRanges[0].end).includes('oldSignal'), true);
 
 const connectorSource = 'B(B_FB,Example,instance,1,1,2,2,,?Bx_input?Aoutput); B(B_F,@NE,,1,1,2,2,,?D?D?C); (* ?X *)';
-const connectorRanges = findConnectorMarkerRanges(connectorSource);
+const connectorRanges = findConnectorMarkerRanges(maskCommentsAndStrings(connectorSource));
 assert.deepEqual(connectorRanges.map((range) => connectorSource.slice(range.start, range.end)), ['?B', '?A', '?D', '?D', '?C']);
 
 const coordinateSource = 'B(B_VARIN,,0.001,18,4,20,6,); B(B_FB,Timer,tmr,2,3,4,5,,?Bx_input);';
-const coordinateRanges = findFbdCoordinateRanges(coordinateSource);
+const coordinateRanges = findFbdCoordinateRanges(maskCommentsAndStrings(coordinateSource));
 assert.deepEqual(coordinateRanges.map((range) => coordinateSource.slice(range.start, range.end)), [
   '18,4,20,6,', '2,3,4,5'
 ]);
-const fbdBoundaryRanges = findFbdRecordBoundaryRanges(coordinateSource);
+const fbdBoundaryRanges = findFbdRecordBoundaryRanges(maskCommentsAndStrings(coordinateSource));
 assert.deepEqual(fbdBoundaryRanges.slice(0, 3).map((range) => coordinateSource.slice(range.start, range.end)), [
   'B(', 'B_', ');'
 ]);
 const structuralTagsSource = 'NET_WORK\nEND_NET_WORK\nFBD_BODY\nEND_FBD_BODY\nST_BODY\nEND_ST_BODY\nEND_VAR\nEND_FUNCTION_BLOCK';
-assert.deepEqual(findStructuralTagRanges(structuralTagsSource).map((range) => structuralTagsSource.slice(range.start, range.end)), [
+assert.deepEqual(findStructuralTagRanges(maskCommentsAndStrings(structuralTagsSource)).map((range) => structuralTagsSource.slice(range.start, range.end)), [
   'NET_WORK', 'END_NET_WORK',
   'FBD_BODY', 'END_FBD_BODY',
   'ST_BODY', 'END_ST_BODY',
   'END_FUNCTION_BLOCK'
 ]);
 const variableSectionTagsSource = `VAR_INPUT\nEND_VAR\nVAR CONSTANT\nEND_VAR\nVAR\nCONSTANT\nEND_VAR\n(* VAR\nEND_VAR *)`;
-assert.deepEqual(findVariableSectionTagRanges(variableSectionTagsSource).map((range) => variableSectionTagsSource.slice(range.start, range.end)), [
+assert.deepEqual(findVariableSectionTagRanges(maskCommentsAndStrings(variableSectionTagsSource)).map((range) => variableSectionTagsSource.slice(range.start, range.end)), [
   'VAR_INPUT', 'END_VAR', 'VAR', 'CONSTANT', 'END_VAR', 'VAR', 'CONSTANT', 'END_VAR'
 ]);
 const networkTagsSource = 'NETWORK_BODY\nEND_NETWORK_BODY\n(* NETWORK_BODY *)';
-assert.deepEqual(findNetworkBodyTagRanges(networkTagsSource).map((range) => networkTagsSource.slice(range.start, range.end)), [
+assert.deepEqual(findNetworkBodyTagRanges(maskCommentsAndStrings(networkTagsSource)).map((range) => networkTagsSource.slice(range.start, range.end)), [
   'NETWORK_BODY', 'END_NETWORK_BODY'
 ]);
 const networkHeightSource = 'NETWORK_HEIGHT:=9; (* NETWORK_HEIGHT:=99; *)';
-assert.deepEqual(findNetworkHeightRanges(networkHeightSource).map((range) => networkHeightSource.slice(range.start, range.end)), [
+assert.deepEqual(findNetworkHeightRanges(maskCommentsAndStrings(networkHeightSource)).map((range) => networkHeightSource.slice(range.start, range.end)), [
   'NETWORK_HEIGHT:=9;'
 ]);
 
@@ -413,7 +414,7 @@ VAR
     localValue: BOOL;
 END_VAR
 END_FUNCTION_BLOCK`;
-assert.deepEqual(findVariableSectionLabels(variableSectionSource).map((item) => item.label), [
+assert.deepEqual(findVariableSectionLabels(maskCommentsAndStrings(variableSectionSource)).map((item) => item.label), [
   'OUTPUT',
   'EXTERNAL_CONSTANT',
   'CONSTANT',
