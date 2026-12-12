@@ -316,7 +316,8 @@ function activate(context) {
       latestRuns.delete(key);
       applyVisibleDecorations();
     }),
-    vscode.window.onDidChangeActiveTextEditor(applyVisibleDecorations)
+    vscode.window.onDidChangeActiveTextEditor(applyVisibleDecorations),
+    vscode.window.onDidChangeVisibleTextEditors(applyVisibleDecorations)
   );
 
   for (const document of vscode.workspace.textDocuments) refreshDocument(document);
